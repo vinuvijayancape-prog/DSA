@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Binary Search Tree Visualizer</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--ink:#1c2333;--muted:#667085;--line:#d5dbe8;--blue:#3457d5;--amber:#f5a524;--green:#1f9d63;--red:#d64550}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding:20px;line-height:1.45}
+  .wrap{max-width:1150px;margin:0 auto}
+  h1{font-size:1.6rem}
+  .sub{color:var(--muted);margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .row+.row{margin-top:10px}
+  input[type=number]{width:130px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  button{padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--blue);color:var(--blue)}
+  button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  button.primary:hover:not(:disabled){color:#fff;filter:brightness(1.1)}
+  button.danger{color:var(--red)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .label{color:var(--muted);font-size:.9rem}
+  .status{font-weight:600;min-height:1.5em}
+  .canvas{overflow:auto;height:440px;padding:0}
+  svg{display:block;margin:0 auto}
+  .edge{stroke:#aab3c7;stroke-width:2}
+  .node circle{fill:#fff;stroke:var(--blue);stroke-width:3;transition:fill .2s,stroke .2s}
+  .node text{font-size:14px;font-weight:700;text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
+  .node.visit circle{fill:var(--amber);stroke:#b97500}
+  .node.found circle{fill:var(--green);stroke:#146c43}
+  .node.found text,.node.remove circle+text{fill:#fff}
+  .node.remove circle{fill:var(--red);stroke:#9e2a33}
+  .empty{fill:var(--muted);font-size:15px;text-anchor:middle}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+  .grid .card{margin:0}
+  h2{font-size:1rem;margin-bottom:8px}
+  .stats div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding:4px 0}
+  pre{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;overflow:auto}
+  pre span{display:block;white-space:pre;padding:0 6px;border-radius:4px}
+  pre span.on{background:#ffe7b3}
+  #log{list-style:none;max-height:210px;overflow:auto;font-size:.88rem}
+  #log li{padding:3px 0;border-bottom:1px solid #eef0f6}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;min-height:30px;margin-top:10px}
+  .chip{background:#e7ecfd;color:var(--blue);border-radius:999px;padding:3px 11px;font-weight:700}
+  @media(max-width:850px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Binary Search Tree Visualizer</h1>
+  <p class="sub">Smaller values go left, larger values go right. Duplicates are not stored.</p>
+
+  <div class="card">
+    <div class="row">
+      <input type="number" id="val" placeholder="Enter value" min="-999" max="999" aria-label="Value">
+      <button class="primary op" id="insertBtn">Insert</button>
+      <button class="op danger" id="deleteBtn">Delete</button>
+      <button class="op" id="searchBtn">Search</button>
+      <button class="op" id="minBtn">Find Min</button>
+      <button class="op" id="maxBtn">Find Max</button>
+      <button class="op" id="randomBtn">Random Tree</button>
+      <button class="op" id="balanceBtn">Balance</button>
+      <button class="op danger" id="clearBtn">Clear</button>
+    </div>
+    <div class="row">
+      <span class="label">Traversals:</span>
+      <button class="op" data-trav="inorder">Inorder</button>
+      <button class="op" data-trav="preorder">Preorder</button>
+      <button class="op" data-trav="postorder">Postorder</button>
+      <button class="op" data-trav="level">Level order</button>
+      <label class="label" for="speed" style="margin-left:auto">Speed</label>
+      <input type="range" id="speed" min="1" max="10" value="5">
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="status" id="status" aria-live="polite">Ready.</div>
+    <div class="chips" id="output"></div>
+  </div>
+
+  <div class="card canvas" id="canvas"><svg id="svg" role="img" aria-label="Binary search tree diagram"></svg></div>
+
+  <div class="grid">
+    <div class="card"><h2>Algorithm</h2><pre id="code"></pre></div>
+    <div class="card stats">
+      <h2>Tree properties</h2>
+      <div><span>Nodes</span><b id="sCount">0</b></div>
+      <div><span>Height (levels)</span><b id="sHeight">0</b></div>
+      <div><span>Leaves</span><b id="sLeaves">0</b></div>
+      <div><span>Root</span><b id="sRoot">-</b></div>
+      <div><span>Minimum</span><b id="sMin">-</b></div>
+      <div><span>Maximum</span><b id="sMax">-</b></div>
+      <div><span>Height-balanced</span><b id="sBal">Yes</b></div>
+    </div>
+    <div class="card"><h2>Operation log</h2><ul id="log"></ul></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+let root = null, nextId = 1, busy = false;
+const marks = new Map();   // node id -> highlight class
+const pos = new Map();     // node id -> current drawn position
+let frame = 0;
+
+const makeNode = v => ({id: nextId++, v, left: null, right: null});
+
+const CODE = {
+  insert: ["insert(node, v):", "  if node is null: create node(v)", "  if v < node.value: go left", "  else if v > node.value: go right", "  else: duplicate, ignore"],
+  search: ["search(node, v):", "  if node is null: not found", "  if v == node.value: found", "  if v < node.value: go left", "  else: go right"],
+  delete: ["delete(node, v):", "  find the node holding v", "  if leaf: remove it", "  if one child: child replaces it", "  if two children:", "     s = min of right subtree", "     node.value = s.value", "     delete s"],
+  min: ["findMin(node):", "  while node.left exists:", "     node = node.left", "  return node.value"],
+  max: ["findMax(node):", "  while node.right exists:", "     node = node.right", "  return node.value"],
+  inorder: ["inorder(node):", "  inorder(node.left)", "  visit(node)", "  inorder(node.right)"],
+  preorder: ["preorder(node):", "  visit(node)", "  preorder(node.left)", "  preorder(node.right)"],
+  postorder: ["postorder(node):", "  postorder(node.left)", "  postorder(node.right)", "  visit(node)"],
+  level: ["levelOrder(root):", "  queue = [root]", "  while queue is not empty:", "     node = dequeue; visit(node)", "     enqueue node's children"]
+};
+
+function showCode(key){
+  const pre = $("code");
+  pre.replaceChildren(...CODE[key].map(t => {
+    const s = document.createElement("span"); s.textContent = t; return s;
+  }));
+}
+function line(i){
+  [...$("code").children].forEach((s, n) => s.classList.toggle("on", n === i));
+}
+const say = msg => $("status").textContent = msg;
+function log(msg){
+  const li = document.createElement("li"); li.textContent = msg;
+  $("log").prepend(li);
+  while ($("log").children.length > 50) $("log").lastChild.remove();
+}
+const sleep = () => new Promise(r => setTimeout(r, 1100 - $("speed").value * 100));
+
+/* ---------- Drawing ---------- */
+function layout(){
+  const target = new Map(); let i = 0, depthMax = 0;
+  (function walk(n, d){
+    if (!n) return;
+    walk(n.left, d + 1);
+    target.set(n.id, {node: n, x: 35 + i++ * 46, y: 40 + d * 70});
+    depthMax = Math.max(depthMax, d);
+    walk(n.right, d + 1);
+  })(root, 0);
+  return {target, width: Math.max(300, i * 46 + 24), height: Math.max(420, depthMax * 70 + 90)};
+}
+
+function el(tag, attrs, text){
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function paint(){
+  const svg = $("svg"); svg.replaceChildren();
+  if (!root){
+    svg.appendChild(el("text", {x: "50%", y: 200, class: "empty"}, "The tree is empty. Insert a value to begin."));
+    return;
+  }
+  const nodes = [];
+  (function walk(n){
+    if (!n) return;
+    nodes.push(n);
+    for (const c of [n.left, n.right]){
+      if (!c) continue;
+      const a = pos.get(n.id), b = pos.get(c.id);
+      svg.appendChild(el("line", {x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "edge"}));
+      walk(c);
+    }
+  })(root);
+  for (const n of nodes){
+    const p = pos.get(n.id);
+    const g = el("g", {class: "node " + (marks.get(n.id) || ""), transform: `translate(${p.x},${p.y})`});
+    g.append(el("circle", {r: 20}), el("text", {}, n.v));
+    g.style.cursor = "pointer";
+    g.addEventListener("click", () => { if (!busy) $("val").value = n.v; });
+    svg.appendChild(g);
+  }
+}
+
+/* Recompute positions and slide nodes to them */
+function render(){
+  cancelAnimationFrame(frame);
+  const {target, width, height} = layout();
+  const svg = $("svg");
+  svg.setAttribute("width", width); svg.setAttribute("height", height);
+  const from = new Map();
+  for (const [id, t] of target){
+    const parentStart = {x: t.x, y: t.y - 30};
+    from.set(id, pos.get(id) || parentStart);
+  }
+  pos.clear();
+  const start = performance.now();
+  (function step(now){
+    const k = Math.min(1, Math.max(0, (now - start) / 300));
+    for (const [id, t] of target){
+      const f = from.get(id);
+      pos.set(id, {x: f.x + (t.x - f.x) * k, y: f.y + (t.y - f.y) * k});
+    }
+    paint();
+    if (k < 1) frame = requestAnimationFrame(step);
+  })(start);
+  updateStats();
+}
+
+function updateStats(){
+  let count = 0, leaves = 0, balanced = true;
+  const height = (function h(n){
+    if (!n) return 0;
+    count++;
+    if (!n.left && !n.right) leaves++;
+    const l = h(n.left), r = h(n.right);
+    if (Math.abs(l - r) > 1) balanced = false;
+    return 1 + Math.max(l, r);
+  })(root);
+  $("sCount").textContent = count;
+  $("sHeight").textContent = height;
+  $("sLeaves").textContent = leaves;
+  $("sRoot").textContent = root ? root.v : "-";
+  $("sMin").textContent = root ? extreme(root, "left").v : "-";
+  $("sMax").textContent = root ? extreme(root, "right").v : "-";
+  $("sBal").textContent = balanced ? "Yes" : "No";
+}
+function extreme(n, side){ while (n[side]) n = n[side]; return n; }
+
+async function highlight(node, cls = "visit"){
+  marks.set(node.id, cls); paint();
+  const p = pos.get(node.id), box = $("canvas");
+  if (p){
+    const x = p.x + Math.max(0, (box.clientWidth - $("svg").getAttribute("width")) / 2);
+    box.scrollTo({left: x - box.clientWidth / 2, top: p.y - box.clientHeight / 2, behavior: "smooth"});
+  }
+  await sleep();
+}
+
+/* ---------- Operations ---------- */
+function insertSilently(v){
+  if (!root){ root = makeNode(v); return true; }
+  let n = root;
+  while (true){
+    if (v === n.v) return false;
+    const side = v < n.v ? "left" : "right";
+    if (!n[side]){ n[side] = makeNode(v); return true; }
+    n = n[side];
+  }
+}
+
+async function insert(v){
+  showCode("insert");
+  if (!root){
+    line(1); root = makeNode(v); render();
+    await highlight(root, "found");
+    return `Inserted ${v} as the root.`;
+  }
+  let n = root;
+  while (true){
+    await highlight(n);
+    if (v === n.v){ line(4); await highlight(n, "found"); return `${v} is already in the tree.`; }
+    const side = v < n.v ? "left" : "right";
+    line(v < n.v ? 2 : 3);
+    say(`${v} ${v < n.v ? "<" : ">"} ${n.v}, so go ${side}.`);
+    await sleep();
+    if (!n[side]){
+      line(1); n[side] = makeNode(v); render();
+      await highlight(n[side], "found");
+      return `Inserted ${v} as the ${side} child of ${n.v}.`;
+    }
+    n = n[side];
+  }
+}
+
+/* Walk towards v; returns {node, parent, steps} */
+async function find(v, lines){
+  let n = root, parent = null, steps = 0;
+  while (n){
+    steps++;
+    await highlight(n);
+    if (v === n.v) return {node: n, parent, steps};
+    line(v < n.v ? lines.left : lines.right);
+    say(`${v} ${v < n.v ? "<" : ">"} ${n.v}, so go ${v < n.v ? "left" : "right"}.`);
+    await sleep();
+    parent = n;
+    n = v < n.v ? n.left : n.right;
+  }
+  return {node: null, parent, steps};
+}
+
+async function search(v){
+  showCode("search");
+  const {node, steps} = await find(v, {left: 3, right: 4});
+  if (!node){ line(1); return `${v} was not found (${steps} comparisons).`; }
+  line(2); await highlight(node, "found");
+  return `Found ${v} after ${steps} comparison${steps > 1 ? "s" : ""}.`;
+}
+
+function replaceChild(parent, node, child){
+  if (!parent) root = child;
+  else if (parent.left === node) parent.left = child;
+  else parent.right = child;
+}
+
+async function remove(v){
+  showCode("delete"); line(1);
+  const {node, parent} = await find(v, {left: 1, right: 1});
+  if (!node) return `${v} is not in the tree, so nothing was deleted.`;
+  await highlight(node, "remove");
+
+  if (node.left && node.right){
+    line(5); say(`${v} has two children. Finding the smallest value on its right.`);
+    let sp = node, s = node.right;
+    await highlight(s);
+    while (s.left){ sp = s; s = s.left; await highlight(s); }
+    await highlight(s, "found");
+    line(6); say(`Copy ${s.v} into the node that held ${v}.`);
+    node.v = s.v; marks.set(node.id, "found"); paint(); await sleep();
+    line(7); await highlight(s, "remove");
+    replaceChild(sp, s, s.right);
+    render();
+    return `Deleted ${v}. Its inorder successor ${node.v} took its place.`;
+  }
+
+  const child = node.left || node.right;
+  line(child ? 3 : 2);
+  say(child ? `${v} has one child, ${child.v}, which moves up.` : `${v} is a leaf, so remove it.`);
+  await sleep();
+  replaceChild(parent, node, child);
+  render();
+  return child ? `Deleted ${v}; ${child.v} moved up.` : `Deleted leaf ${v}.`;
+}
+
+async function findExtreme(kind){
+  showCode(kind);
+  const side = kind === "min" ? "left" : "right";
+  let n = root;
+  line(1); await highlight(n);
+  while (n[side]){ n = n[side]; line(2); await highlight(n); }
+  line(3); await highlight(n, "found");
+  return `${kind === "min" ? "Minimum" : "Maximum"} value is ${n.v}.`;
+}
+
+async function traverse(type){
+  showCode(type);
+  const result = [];
+  const visit = async (n, i) => {
+    line(i); result.push(n.v);
+    const chip = document.createElement("span"); chip.className = "chip"; chip.textContent = n.v;
+    $("output").appendChild(chip);
+    await highlight(n);
+    marks.set(n.id, "found"); paint();
+  };
+  const names = {inorder: "Inorder", preorder: "Preorder", postorder: "Postorder", level: "Level order"};
+  say(`${names[type]} traversal in progress...`);
+
+  if (type === "level"){
+    const q = [root];
+    while (q.length){
+      const n = q.shift();
+      await visit(n, 3);
+      if (n.left) q.push(n.left);
+      if (n.right) q.push(n.right);
+    }
+  } else {
+    await (async function walk(n){
+      if (!n) return;
+      if (type === "preorder") await visit(n, 1);
+      await walk(n.left);
+      if (type === "inorder") await visit(n, 2);
+      await walk(n.right);
+      if (type === "postorder") await visit(n, 3);
+    })(root);
+  }
+  return `${names[type]}: ${result.join(", ")}`;
+}
+
+/* ---------- Controls ---------- */
+async function run(task){
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll(".op").forEach(b => b.disabled = true);
+  marks.clear(); $("output").replaceChildren(); paint();
+  try {
+    const msg = await task();
+    say(msg); log(msg);
+  } finally {
+    busy = false;
+    document.querySelectorAll(".op").forEach(b => b.disabled = false);
+  }
+}
+
+function withValue(op){
+  if (busy) return;
+  const raw = $("val").value.trim(), v = Number(raw);
+  if (raw === "" || !Number.isInteger(v) || v < -999 || v > 999){
+    say("Please enter a whole number from -999 to 999."); return;
+  }
+  if (op !== insert && !root){ say("The tree is empty."); return; }
+  $("val").value = ""; $("val").focus();
+  run(() => op(v));
+}
+function needTree(task){
+  if (!root){ say("The tree is empty."); return; }
+  run(task);
+}
+
+function randomTree(){
+  run(() => {
+    root = null;
+    const set = new Set();
+    while (set.size < 11) set.add(1 + Math.floor(Math.random() * 99));
+    set.forEach(insertSilently);
+    render();
+    return `Built a random tree: inserted ${[...set].join(", ")}.`;
+  });
+}
+
+function balance(){
+  needTree(() => {
+    const values = [];
+    (function walk(n){ if (n){ walk(n.left); values.push(n.v); walk(n.right); } })(root);
+    root = (function build(lo, hi){
+      if (lo > hi) return null;
+      const mid = (lo + hi) >> 1, n = makeNode(values[mid]);
+      n.left = build(lo, mid - 1);
+      n.right = build(mid + 1, hi);
+      return n;
+    })(0, values.length - 1);
+    render();
+    return "Rebuilt as a height-balanced tree from the sorted values.";
+  });
+}
+
+$("insertBtn").onclick = () => withValue(insert);
+$("deleteBtn").onclick = () => withValue(remove);
+$("searchBtn").onclick = () => withValue(search);
+$("minBtn").onclick = () => needTree(() => findExtreme("min"));
+$("maxBtn").onclick = () => needTree(() => findExtreme("max"));
+$("randomBtn").onclick = randomTree;
+$("balanceBtn").onclick = balance;
+$("clearBtn").onclick = () => run(() => { root = null; render(); return "Tree cleared."; });
+document.querySelectorAll("[data-trav]").forEach(b =>
+  b.onclick = () => needTree(() => traverse(b.dataset.trav)));
+$("val").addEventListener("keydown", e => { if (e.key === "Enter") withValue(insert); });
+
+/* Starting example */
+[50, 30, 70, 20, 40, 60, 80].forEach(insertSilently);
+showCode("insert");
+render();
+</script>
+</body>
+</html>
